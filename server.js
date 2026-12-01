@@ -232,14 +232,14 @@ io.use(async (socket, next) => {
 // Matchmaking
 // --------------------------------------------------------------------------
 function publicProfile(u) {
-  return { name: u.name, country: u.cc, language: u.lang };
+  return { name: u.name, country: u.cc, language: u.lang, gender: u.gen || '' };
 }
 
 function filtersOf(u) {
   // After match_timeout_sec the waiting user's own filters are relaxed (0 = never relax)
   const relaxed = settings.match_timeout_sec > 0 && u.joinedAt && Date.now() - u.joinedAt > settings.match_timeout_sec * 1000;
-  if (!settings.prefer_filters || relaxed) return { country: '', language: '' };
-  return { country: u.pref.country, language: u.pref.language };
+  if (!settings.prefer_filters || relaxed) return { country: '', language: '', gender: u.pref.gender || '' };
+  return { country: u.pref.country, language: u.pref.language, gender: u.pref.gender || '' };
 }
 
 /** Why a and b may NOT be matched (null = compatible). Same rules as before, now explainable in logs. */
@@ -252,6 +252,8 @@ function incompatReason(a, b) {
   if (fa.language && fa.language !== b.lang) return `${a.name} wants language ${fa.language} but ${b.name} is ${b.lang}`;
   if (fb.country && fb.country !== a.cc) return `${b.name} wants country ${fb.country} but ${a.name} is ${a.cc}`;
   if (fb.language && fb.language !== a.lang) return `${b.name} wants language ${fb.language} but ${a.name} is ${a.lang}`;
+  if (fa.gender && fa.gender !== b.gen) return `${a.name} wants gender ${fa.gender} but ${b.name} is ${b.gen || 'unknown'}`;
+  if (fb.gender && fb.gender !== a.gen) return `${b.name} wants gender ${fb.gender} but ${a.name} is ${a.gen || 'unknown'}`;
   return null;
 }
 const compatible = (a, b) => incompatReason(a, b) === null;
@@ -379,9 +381,9 @@ io.on('connection', (socket) => {
   }
 
   const u = {
-    uid: Number(t.uid), name: String(t.name).slice(0, 32), cc: String(t.cc || 'XX'), lang: String(t.lang || 'en'),
+    uid: Number(t.uid), name: String(t.name).slice(0, 32), cc: String(t.cc || 'XX'), lang: String(t.lang || 'en'), gen: ['female', 'male', 'other'].includes(t.gen) ? t.gen : '',
     socket, blocked: socket.data.blocked, state: 'idle', matchId: null, partner: null, lastPartner: null,
-    pref: { country: '', language: '' }, joinedAt: 0, buckets: {},
+    pref: { country: '', language: '', gender: '' }, joinedAt: 0, buckets: {},
   };
   users.set(u.uid, u);
   socket.emit('ready', { online: users.size });
@@ -394,6 +396,7 @@ io.on('connection', (socket) => {
     const pref = {
       country: typeof p?.country === 'string' && /^[A-Z]{2}$/.test(p.country) && p.country !== 'XX' ? p.country : '',
       language: typeof p?.language === 'string' && /^[a-z]{2,3}$/.test(p.language) ? p.language : '',
+      gender: ['female', 'male'].includes(p?.gender) ? p.gender : '',
     };
     await enqueue(u, pref);
   }));
